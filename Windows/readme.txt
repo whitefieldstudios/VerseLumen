@@ -12,3 +12,9 @@ Save the tbr.exe, bv.exe, day.exe files from here to the "bin" folder created.
 
 Set current direction to "bin", run the command "tbr setup", and answer the questions. Be sure to say Y to save the .verselumen file in your user profile folder.
 
+-------------------------------------------
+For textimagelive.cpp or bvi.cpp on Windows
+
+ImageMagick 7 — needs to be installed on Windows with magick accessible in PATH. Download from imagemagick.org/script/download.php (Windows installer). During install, make sure "Add to system PATH" is checked.
+-------------------------------------------
+
