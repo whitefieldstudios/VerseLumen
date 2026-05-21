@@ -52,7 +52,7 @@ using namespace std;
 #define HOME_ENV "HOME"
 #endif
 
-const string VERSION = "1.31";
+const string VERSION = "1.32";
 const string CONFIG_FILE = ".verselumen";
 const string SECTION     = "gospelshare";
 
@@ -407,7 +407,7 @@ string stripBoldMarkers(const string& text) {
 
 // Process markdown text with embedded bible references
 string processMarkdownReferences(const string& text, const string& version, bool markdown, int refStyle, bool verseNumbers, bool verseQuotes = false, bool isPdf = false, bool verseNewline = false) {
-    string result = isPdf ? convertForPdf(text) : (markdown ? stripSpanTags(stripCenterTags(text)) : stripBoldMarkers(text));
+    string result = isPdf ? convertForPdf(text) : (markdown ? stripSpanTags(stripCenterTags(text)) : stripSpanTags(stripCenterTags(stripBoldMarkers(text))));
     regex refPattern("\\[([^\\]]+)\\]");
     smatch match;
     string::const_iterator searchStart(text.cbegin());
@@ -535,7 +535,7 @@ string generateTractContent(const Tract& tract, const string& version,
                     out << "\n## " << title;
                 }
             } else {
-                out << v.section_title;
+                out << stripSpanTags(stripCenterTags(v.section_title));
             }
             if (v.text.length() > 0) {
                 string processedText = processMarkdownReferences(v.text, version, markdown, refStyle, verseNumbers, verseQuotes, isPdf, verseNewline);
