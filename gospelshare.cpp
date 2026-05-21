@@ -52,7 +52,7 @@ using namespace std;
 #define HOME_ENV "HOME"
 #endif
 
-const string VERSION = "1.3";
+const string VERSION = "1.31";
 const string CONFIG_FILE = ".verselumen";
 const string SECTION     = "gospelshare";
 
@@ -722,6 +722,7 @@ void printHelp() {
     cout << "  --showconfig             Print current effective settings and exit" << endl;
     cout << "  Supported keys:  bv  tractname  refstyle  pdfmargin  pdffont  pdffontsize  outputtype" << endl;
     cout << "\nExamples:" << endl;
+    cout << "  gospelshare -tl                                        List available tract names" << endl;
     cout << "  gospelshare --outputtype=md                            Display tract output as markdown" << endl;
     cout << "  gospelshare                                            Display default tract in KJV" << endl;
     cout << "  gospelshare -bv=BSB                                    Display default tract in BSB" << endl;
