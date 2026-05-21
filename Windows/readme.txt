@@ -4,7 +4,7 @@ Create a "bin" folder under your user profile folder.
 
 Update your PATH to incude this new "bin" folder.
 
-Save the .exe files here in this "bin" folder.
+Save the tbr.exe, bv.exe, day.exe files from here to the "bin" folder created.
 
-run the command "tbr setup" and answer the questions and save the .verselumen file in your user profile folder.
+Set current direction to "bin", run the command "tbr setup", and answer the questions. Be sure to say Y to save the .verselumen file in your user profile folder.
 
