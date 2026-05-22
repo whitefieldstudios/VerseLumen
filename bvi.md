@@ -501,7 +501,11 @@ If a Bible translation file is not found, the program will prompt you to downloa
 **Requirements:** Python 3 + Pillow (`pip install pillow`)
 
 ```bash
-./bvilive
+# macOS / Linux
+python3 bvilive.py
+
+# Windows
+python bvilive.py
 ```
 
 **Control window:**
@@ -533,7 +537,7 @@ Chapter and verse boundaries are respected using the loaded Bible file — navig
 ## Files
 
 - `bvi.cpp` — Source code
-- `bvilive` — Live two-window preview script (Python 3 + Pillow)
+- `bvilive.py` — Live two-window preview script (Python 3 + Pillow)
 - `BibleKJV.txt` — KJV Bible text (shared with gospel, downloaded on first use)
 - `BibleBSB.txt` — BSB Bible text (shared with gospel, downloaded on first use)
 - `BibleWEB.txt` — WEB Bible text (shared with gospel, downloaded on first use)

@@ -8,18 +8,17 @@ All tools share the same three Bible translation files (`BibleKJV.txt`, `BibleBS
 
 ## Programs
 
-### [gospelshare](gospelshare.md)
+### [biblereader](biblereader.md)
 
-Outputs gospel presentation tracts — biblical frameworks for sharing the Gospel of Jesus Christ. Supports multiple tract styles, Bible versions, and output formats including plain text, Markdown, PDF, and EPUB.
+Opens a full Bible reader in your browser via a local HTTP server. Click any verse to copy its reference (or text) to the clipboard. The last selected reference is printed to stdout on quit, making it composable with other tools.
 
 ```bash
-./gospelshare                            # default tract (Romans Road) in KJV
-./gospelshare -tn="Somebody Loves You" -bv=BSB
-./gospelshare --output=tract.pdf
-./gospelshare --ref="John 3:16"         # look up a verse directly
+./biblereader
+./biblereader -bv=BSB
+./bvi "$(./biblereader)"               # pick a verse in browser, render as image
 ```
 
-Config file: `.verselumen` `[gospelshare]` | Full docs: [gospelshare.md](gospelshare.md)
+Full docs: [biblereader.md](biblereader.md)
 
 ---
 
@@ -59,38 +58,14 @@ Config file: `.verselumen` `[bvi]` | Full docs: [bvi.md](bvi.md)
 A two-window live preview GUI for `bvi`. Type a reference and the image updates in real time. Navigate by verse or chapter with arrow keys; switch Bible versions with radio buttons.
 
 ```bash
-./bvilive
+# macOS / Linux
+python3 bvilive.py
+
+# Windows
+python bvilive.py
 ```
 
 Requires Python 3 + Pillow (`pip install pillow`). Documented in [bvi.md](bvi.md).
-
----
-
-### [biblereader](biblereader.md)
-
-Opens a full Bible reader in your browser via a local HTTP server. Click any verse to copy its reference (or text) to the clipboard. The last selected reference is printed to stdout on quit, making it composable with other tools.
-
-```bash
-./biblereader
-./biblereader -bv=BSB
-./bvi "$(./biblereader)"               # pick a verse in browser, render as image
-```
-
-Full docs: [biblereader.md](biblereader.md)
-
----
-
-### [versepick](versepick.md)
-
-Terminal arrow-key Bible browser. Navigate books → chapters → verses; press Enter to copy the reference (or verse text) to the clipboard.
-
-```bash
-./versepick
-./versepick --verse -bv=BSB            # copy verse text instead of reference
-./bvi "$(./versepick)"                 # pick a verse, render as image
-```
-
-Full docs: [versepick.md](versepick.md)
 
 ---
 
@@ -103,6 +78,21 @@ Interactive terminal color picker. Navigate a hue × saturation grid with arrow 
 ```
 
 Full docs: [colorpick.md](colorpick.md)
+
+---
+
+### [day](day.md)
+
+Prints the current day of the year and opens a YouTube search for today's video in the browser.
+Update the .day file for your own custom daily query string.
+
+```bash
+./day -d             # print today's day of the year number only, same with no options
+./day && ./bv -d     # open YouTube search and print today's reading plan
+./day -h             # show help for the day command line program
+```
+
+Full docs: [day.md](day.md)
 
 ---
 
@@ -119,18 +109,50 @@ Full docs: [fontlist.md](fontlist.md)
 
 ---
 
-### [day](day.md)
+### [gospelshare](gospelshare.md)
 
-Prints the current day of the year and opens a YouTube search for today's video in the browser.
-Update the .day file for your own custom daily query string.
+Outputs gospel presentation tracts — biblical frameworks for sharing the Gospel of Jesus Christ. Supports multiple tract styles, Bible versions, and output formats including plain text, Markdown, PDF, and EPUB.
 
 ```bash
-./day -d             # print today's day of the year number only, same with no options
-./day && ./bv -d     # open YouTube search and print today's reading plan
-./day -h             # show help for the day command line program
+./gospelshare                            # default tract (Romans Road) in KJV
+./gospelshare -tn="Somebody Loves You" -bv=BSB
+./gospelshare --output=tract.pdf
+./gospelshare --ref="John 3:16"         # look up a verse directly
 ```
 
-Full docs: [day.md](day.md)
+Config file: `.verselumen` `[gospelshare]` | Full docs: [gospelshare.md](gospelshare.md)
+
+---
+
+### [tbr](tbr.md)
+
+Opens today's Bible reading plan in the browser and launches the daily YouTube video search. Accepts a date offset or specific date to navigate any day of the year.
+
+```bash
+./tbr                    # today's reading (browser tab to daily reading + YouTube)
+./tbr -1                 # yesterday
+./tbr 3                  # 3 days from today
+./tbr 5/19/2026          # specific date
+./tbr -g=NKJV            # open on BibleGateway with NKJV
+./tbr -n                 # skip YouTube
+./tbr setup              # interactive setup wizard
+```
+
+Config file: `.verselumen` `[tbr]` | Full docs: [tbr.md](tbr.md)
+
+---
+
+### [versepick](versepick.md)
+
+Terminal arrow-key Bible browser. Navigate books → chapters → verses; press Enter to copy the reference (or verse text) to the clipboard.
+
+```bash
+./versepick
+./versepick --verse -bv=BSB            # copy verse text instead of reference
+./bvi "$(./versepick)"                 # pick a verse, render as image
+```
+
+Full docs: [versepick.md](versepick.md)
 
 ---
 
