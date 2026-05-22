@@ -192,9 +192,9 @@ Files are looked up in the current directory first, then `$HOME` on macOS/Linux 
 ./bvi "John 3:16" --font="$(./fontlist)"
 ```
 
-**Open today's search on youtube and view today's reading plan from esv.org in the browser:**
+**Open today's search on YouTube and reading plan from esv.org in the browser:**
 ```bash
-./day && ./bv -d -e
+./day -a && ./bv -d -e
 ```
 
 **Export a gospel tract as PDF and print it:**
