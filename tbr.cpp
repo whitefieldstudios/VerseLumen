@@ -11,13 +11,88 @@
 #include <string>
 #include <vector>
 #include <ctime>
+#include <cctype>
 #include <cstdlib>
 #include <cstdio>
 #include <thread>
 #include <chrono>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 using namespace std;
 
 static const string SECTION = "tbr";
+
+// White Field Studios Bible Reader — takes ?ver=<kjv|bsb|web|rv1909>&ref=<passage>
+static const string READER_URL = "https://whitefieldstudios.com/biblestudy/reader.html";
+
+static string toLower(const string& s) {
+    string out = s;
+    for (char& c : out) c = (char)tolower((unsigned char)c);
+    return out;
+}
+
+// Bible versions the White Field Studios reader ships (bible-<ver>.json).
+static bool validReaderVersion(const string& v) {
+    return v == "kjv" || v == "bsb" || v == "web" || v == "rv1909";
+}
+
+// Percent-encode everything outside the URL unreserved set.
+static string urlEncode(const string& s) {
+    static const char* hex = "0123456789ABCDEF";
+    string out;
+    for (unsigned char c : s) {
+        if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~')
+            out += (char)c;
+        else {
+            out += '%';
+            out += hex[c >> 4];
+            out += hex[c & 0x0F];
+        }
+    }
+    return out;
+}
+
+// Run a command and return its trimmed stdout.
+static string capture(const string& cmd) {
+#ifdef _WIN32
+    FILE* p = _popen(cmd.c_str(), "r");
+#else
+    FILE* p = popen(cmd.c_str(), "r");
+#endif
+    if (!p) return "";
+    string out;
+    char buf[512];
+    while (fgets(buf, sizeof(buf), p)) out += buf;
+#ifdef _WIN32
+    _pclose(p);
+#else
+    pclose(p);
+#endif
+    size_t e = out.find_last_not_of(" \t\r\n");
+    if (e == string::npos) return "";
+    out = out.substr(0, e + 1);
+    size_t s = out.find_first_not_of(" \t\r\n");
+    return (s == string::npos) ? "" : out.substr(s);
+}
+
+// Open a URL in the configured browser (or the system default when unset).
+static void openUrl(const string& url, const string& browser) {
+#ifdef _WIN32
+    string cmd = browser.empty()
+        ? "start \"\" \"" + url + "\""
+        : "start \"\" \"" + browser + "\" \"" + url + "\"";
+#elif defined(__APPLE__)
+    string cmd = browser.empty()
+        ? "open \"" + url + "\""
+        : "open -a \"" + browser + "\" \"" + url + "\"";
+#else
+    string cmd = browser.empty()
+        ? "xdg-open \"" + url + "\""
+        : browser + " \"" + url + "\" 2>/dev/null &";
+#endif
+    system(cmd.c_str());
+}
 
 static string configPath() {
     const char* home = getenv("HOME");
@@ -111,9 +186,9 @@ static string readGlobalConfig(const string& key) {
 }
 
 // Add, update, or remove a key in the global section of ~/.verselumen.
-// Passing an empty value removes the key.
-static bool writeGlobalKey(const string& key, const string& value) {
-    string path = configPath();
+// Passing an empty value removes the key. Pass a non-empty savePath to override the default location.
+static bool writeGlobalKey(const string& key, const string& value, const string& savePath = "") {
+    string path = savePath.empty() ? configPath() : savePath;
     vector<string> result;
     bool keyDone = false;
     bool inGlobal = true;
@@ -158,8 +233,9 @@ static bool writeGlobalKey(const string& key, const string& value) {
 }
 
 // Write (or replace) the [tbr] section in ~/.verselumen.
-static bool writeSection(const vector<string>& lines) {
-    string path = configPath();
+// Pass a non-empty savePath to override the default location.
+static bool writeSection(const vector<string>& lines, const string& savePath = "") {
+    string path = savePath.empty() ? configPath() : savePath;
     vector<string> before, after;
     bool inTarget = false, found = false;
     ifstream f(path);
@@ -190,27 +266,30 @@ static bool writeSection(const vector<string>& lines) {
     return true;
 }
 
-static void runSetup(bool useGateway, const string& bverIn, bool openYoutube,
-                     const string& currentBrowser) {
-    string input, bver = bverIn;
+static void runSetup(const string& destIn, const string& bverIn, const string& readerVerIn,
+                     bool openYoutube, const string& currentBrowser) {
+    string input, bver = bverIn, dest = destIn, readerVer = readerVerIn;
     string browser = currentBrowser;
     bool useDefaultBrowser = browser.empty();
 
     cout << "\ntbr setup — configure your Bible reading preferences\n"
          << "-----------------------------------------------------\n\n";
 
-    // Question 1: BibleGateway or ESV.org
-    cout << "Open BibleGateway.com for your daily reading?\n"
-         << "  (If no, ESV.org will open instead)\n"
-         << "  [" << (useGateway ? "Y/n" : "y/N") << "]: " << flush;
+    // Question 1: where the daily reading opens
+    cout << "Where should your daily reading open?\n"
+         << "  e = ESV.org\n"
+         << "  g = BibleGateway.com\n"
+         << "  w = White Field Studios Bible Reader\n"
+         << "  [" << dest << "]: " << flush;
     getline(cin, input);
     if (!input.empty()) {
-        if (input[0] == 'y' || input[0] == 'Y') useGateway = true;
-        if (input[0] == 'n' || input[0] == 'N') useGateway = false;
+        char c = (char)tolower((unsigned char)input[0]);
+        if (c == 'e' || c == 'g' || c == 'w') dest = string(1, c);
+        else cout << "  (unrecognized — keeping " << dest << ")\n";
     }
 
-    // Question 2: Bible version (only when BibleGateway selected)
-    if (useGateway) {
+    // Question 2: Bible version for the chosen destination
+    if (dest == "g") {
         cout << "\nBible version for BibleGateway.com:\n"
              << "  Common codes: KJV, NKJV, NIV, ESV, NLT, CSB, NASB\n"
              << "  Tip: on BibleGateway.com open the version dropdown — the code\n"
@@ -221,6 +300,17 @@ static void runSetup(bool useGateway, const string& bverIn, bool openYoutube,
             bver = input;
         else if (bver.empty())
             bver = "NKJV";
+    } else if (dest == "w") {
+        bver = "";
+        cout << "\nBible version for the White Field Studios Bible Reader:\n"
+             << "  KJV, BSB, WEB, RV1909 (Spanish)\n"
+             << "  [" << readerVer << "]: " << flush;
+        getline(cin, input);
+        if (!input.empty()) {
+            string v = toLower(input);
+            if (validReaderVersion(v)) readerVer = v;
+            else cout << "  (unrecognized — keeping " << readerVer << ")\n";
+        }
     } else {
         bver = "";
     }
@@ -256,14 +346,25 @@ static void runSetup(bool useGateway, const string& bverIn, bool openYoutube,
         browser = "";
     }
 
+#ifdef _WIN32
+    string savePath = ".verselumen";
+#else
+    string savePath = configPath();
+#endif
+
     // Summary + confirm
+    const char* destName = dest == "g" ? "BibleGateway.com"
+                         : dest == "w" ? "White Field Studios Bible Reader"
+                                       : "ESV.org";
     cout << "\nSettings to save:\n"
-         << "  open         = " << (useGateway ? "g (BibleGateway.com)" : "e (ESV.org)") << "\n";
-    if (useGateway)
-        cout << "  bibleversion = " << bver << "\n";
-    cout << "  youtube      = " << (openYoutube ? "yes" : "no") << "\n"
-         << "  browser      = " << (browser.empty() ? "(system default)" : browser) << "\n"
-         << "\nSave to " << configPath() << "? [Y/n]: " << flush;
+         << "  open          = " << dest << " (" << destName << ")\n";
+    if (dest == "g")
+        cout << "  bibleversion  = " << bver << "\n";
+    if (dest == "w")
+        cout << "  readerversion = " << readerVer << "\n";
+    cout << "  youtube       = " << (openYoutube ? "yes" : "no") << "\n"
+         << "  browser       = " << (browser.empty() ? "(system default)" : browser) << "\n"
+         << "\nSave to " << savePath << "? [Y/n]: " << flush;
     getline(cin, input);
     if (!input.empty() && (input[0] == 'n' || input[0] == 'N')) {
         cout << "Setup cancelled.\n";
@@ -271,36 +372,41 @@ static void runSetup(bool useGateway, const string& bverIn, bool openYoutube,
     }
 
     vector<string> lines = {
-        "open         = " + string(useGateway ? "g" : "e"),
-        "bibleversion = " + (useGateway ? bver : ""),
-        "youtube      = " + string(openYoutube ? "yes" : "no")
+        "open          = " + dest,
+        "bibleversion  = " + bver,
+        "readerversion = " + readerVer,
+        "youtube       = " + string(openYoutube ? "yes" : "no")
     };
-    if (!writeSection(lines)) {
-        cerr << "tbr: could not write '" << configPath() << "'\n";
+    if (!writeSection(lines, savePath)) {
+        cerr << "tbr: could not write '" << savePath << "'\n";
         return;
     }
-    if (!writeGlobalKey("browser", browser)) {
+    if (!writeGlobalKey("browser", browser, savePath)) {
         cerr << "tbr: warning: could not save browser setting\n";
     }
-    cout << "Saved [tbr] to " << configPath() << "\n";
+    cout << "Saved [tbr] to " << savePath << "\n";
 }
 
 int main(int argc, char* argv[]) {
     // Load config defaults
-    string openPref    = readConfig("tbr", "open");
+    string openPref    = toLower(readConfig("tbr", "open"));
     string bver        = readConfig("tbr", "bibleversion");
+    string readerVer   = toLower(readConfig("tbr", "readerversion"));
+    string readerUrl   = readConfig("tbr", "readerurl");
     string youtubePref = readConfig("tbr", "youtube");
     string browser     = readGlobalConfig("browser");
-    if (openPref.empty()) openPref = "e";
+    if (openPref != "g" && openPref != "w") openPref = "e";
+    if (!validReaderVersion(readerVer)) readerVer = "kjv";
+    if (readerUrl.empty()) readerUrl = READER_URL;
 
-    bool useGateway  = (openPref == "g");
+    string dest      = openPref;                // e = ESV.org, g = BibleGateway, w = WFS reader
     bool openYoutube = (youtubePref != "no");
     bool saveConfig  = false;
     bool showConfig  = false;
     int  targetDay   = dayOfYearWithOffset(0);  // default: today
 
     if (argc > 1 && string(argv[1]) == "setup") {
-        runSetup(useGateway, bver, openYoutube, browser);
+        runSetup(dest, bver, readerVer, openYoutube, browser);
         return 0;
     }
 
@@ -308,7 +414,7 @@ int main(int argc, char* argv[]) {
         string arg = argv[i];
         if (arg == "-h" || arg == "--help") {
             cout << "tbr — Today's Bible Reading\n\n"
-                 << "Usage: tbr [DATE|OFFSET] [-e | -g | -g=VERSION] [-n] [-y]\n\n"
+                 << "Usage: tbr [DATE|OFFSET] [-e | -g | -g=VERSION | -w | -w=VERSION] [-n] [-y]\n\n"
                  << "  (no args)          Open today's reading\n"
                  << "  N or +N            N days ahead of today\n"
                  << "  -N                 N days before today\n"
@@ -316,6 +422,9 @@ int main(int argc, char* argv[]) {
                  << "  -e                 Open on ESV.org\n"
                  << "  -g                 Open on BibleGateway.com\n"
                  << "  -g=VERSION         Open on BibleGateway with a specific version (e.g. -g=NKJV)\n"
+                 << "  -w                 Open in the White Field Studios Bible Reader\n"
+                 << "  -w=VERSION         Open in the WFS reader with a specific version\n"
+                 << "                     (KJV, BSB, WEB, RV1909)\n"
                  << "  -n, --no-youtube   Skip opening YouTube\n"
                  << "  -y, --youtube      Open YouTube (overrides config youtube = no)\n"
                  << "  --showconfig       Print current effective settings and exit\n"
@@ -323,8 +432,11 @@ int main(int argc, char* argv[]) {
                  << "  setup              Interactive setup wizard\n\n"
                  << "Config (~/.verselumen):\n"
                  << "  [tbr]\n"
-                 << "  open = g            # e = ESV.org (default), g = BibleGateway\n"
-                 << "  bibleversion = NKJV\n"
+                 << "  open = g            # e = ESV.org (default), g = BibleGateway,\n"
+                 << "                      # w = White Field Studios Bible Reader\n"
+                 << "  bibleversion = NKJV # version code for BibleGateway\n"
+                 << "  readerversion = kjv # kjv, bsb, web or rv1909 for the WFS reader\n"
+                 << "  readerurl =         # override the WFS reader address (for testing)\n"
                  << "  youtube = no        # set to no to skip YouTube by default\n\n"
                  << "Examples:\n"
                  << "  tbr                        # today's reading\n"
@@ -333,12 +445,14 @@ int main(int argc, char* argv[]) {
                  << "  tbr 5/19/2026              # specific date\n"
                  << "  tbr -g=NKJV                # today on BibleGateway, NKJV\n"
                  << "  tbr -1 -g=NKJV             # yesterday on BibleGateway, NKJV\n"
+                 << "  tbr -w                     # today in the WFS Bible Reader\n"
+                 << "  tbr -w=BSB                 # today in the WFS Bible Reader, BSB\n"
                  << "  tbr -n                     # today's reading, no YouTube\n"
                  << "  tbr -g=NKJV --saveconfig   # save BibleGateway + NKJV as defaults\n"
                  << "  tbr setup                  # interactive setup wizard\n";
             return 0;
         } else if (arg == "-v" || arg == "--version") {
-            cout << "tbr v1.1\n";
+            cout << "tbr v1.2\n";
             return 0;
         } else if (arg == "--saveconfig") {
             saveConfig = true;
@@ -349,13 +463,24 @@ int main(int argc, char* argv[]) {
         } else if (arg == "-y" || arg == "--youtube") {
             openYoutube = true;
         } else if (arg == "-e") {
-            useGateway = false;
+            dest = "e";
             bver = "";
         } else if (arg == "-g") {
-            useGateway = true;
+            dest = "g";
         } else if (arg.find("-g=") == 0) {
-            useGateway = true;
+            dest = "g";
             bver = arg.substr(3);
+        } else if (arg == "-w") {
+            dest = "w";
+        } else if (arg.find("-w=") == 0) {
+            dest = "w";
+            string v = toLower(arg.substr(3));
+            if (!validReaderVersion(v)) {
+                cerr << "tbr: unknown reader version \"" << arg.substr(3) << "\"\n"
+                     << "     The White Field Studios reader supports: KJV, BSB, WEB, RV1909\n";
+                return 1;
+            }
+            readerVer = v;
         } else if (arg.find('/') != string::npos) {
             int d = parseDateArg(arg);
             if (d < 0) {
@@ -375,13 +500,18 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    const char* destName = dest == "g" ? "BibleGateway.com"
+                         : dest == "w" ? "White Field Studios Bible Reader"
+                                       : "ESV.org";
+
     if (showConfig) {
         cout << "Effective settings:\n"
-             << "  open         = " << (useGateway ? "g" : "e")
-             << " (" << (useGateway ? "BibleGateway.com" : "ESV.org") << ")\n"
-             << "  bibleversion = " << (bver.empty() ? "(not set)" : bver) << "\n"
-             << "  youtube      = " << (openYoutube ? "yes" : "no") << "\n"
-             << "  browser      = " << (browser.empty() ? "(system default)" : browser) << "\n";
+             << "  open          = " << dest << " (" << destName << ")\n"
+             << "  bibleversion  = " << (bver.empty() ? "(not set)" : bver) << "\n"
+             << "  readerversion = " << readerVer << "\n"
+             << "  readerurl     = " << readerUrl << "\n"
+             << "  youtube       = " << (openYoutube ? "yes" : "no") << "\n"
+             << "  browser       = " << (browser.empty() ? "(system default)" : browser) << "\n";
         string path = configPath();
         ifstream check(path);
         cout << "\nConfig file: " << path
@@ -391,10 +521,13 @@ int main(int argc, char* argv[]) {
 
     if (saveConfig) {
         vector<string> lines = {
-            "open         = " + string(useGateway ? "g" : "e"),
-            "bibleversion = " + (bver.empty() ? "" : bver),
-            "youtube      = " + string(openYoutube ? "yes" : "no")
+            "open          = " + dest,
+            "bibleversion  = " + bver,
+            "readerversion = " + readerVer,
+            "youtube       = " + string(openYoutube ? "yes" : "no")
         };
+        if (readerUrl != READER_URL)
+            lines.push_back("readerurl     = " + readerUrl);
         if (!writeSection(lines)) {
             cerr << "tbr: could not write '" << configPath() << "'\n";
             return 1;
@@ -404,12 +537,40 @@ int main(int argc, char* argv[]) {
     }
 
     string dayArg  = "-d=" + to_string(targetDay);
-    string openArg = useGateway ? ("-g" + (bver.empty() ? "" : " -bv=" + bver)) : "-e";
+    string openArg = (dest == "g") ? ("-g" + (bver.empty() ? "" : " -bv=" + bver)) : "-e";
 
-    system(("bv " + dayArg + " " + openArg).c_str());
+#ifdef _WIN32
+    auto runCmd = [](const string& cmd) {
+        STARTUPINFOA si = {};
+        PROCESS_INFORMATION pi = {};
+        si.cb = sizeof(si);
+        string buf = cmd;
+        if (!CreateProcessA(nullptr, &buf[0], nullptr, nullptr, FALSE,
+                            CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+            return;
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+    };
+#else
+    auto runCmd = [](const string& cmd) { system(cmd.c_str()); };
+#endif
+
+    if (dest == "w") {
+        // Ask bv for the plan reference, then hand it to the reader as ?ver=&ref=
+        string ref = capture("bv " + dayArg + " --refonly");
+        if (ref.empty()) {
+            cerr << "tbr: could not get the day " << targetDay << " reference from bv\n";
+            return 1;
+        }
+        openUrl(readerUrl + "?ver=" + urlEncode(readerVer) + "&ref=" + urlEncode(ref), browser);
+        cout << "Day " << targetDay << ": " << ref << "\n";
+    } else {
+        runCmd("bv " + dayArg + " " + openArg);
+    }
     if (openYoutube) {
         this_thread::sleep_for(chrono::milliseconds(750));
-        system(("day " + dayArg + " -a").c_str());
+        runCmd("day " + dayArg + " -a");
     }
     return 0;
 }
